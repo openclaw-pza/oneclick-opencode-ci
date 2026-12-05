@@ -1,0 +1,43 @@
+name: windows-e2e
+# Builds the CARD installer exe, runs it against a mock server and lets it install the REAL OpenCode v2.4.4
+# (silent /S install) on a disposable GitHub-hosted runner, then asserts the results.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  e2e:
+    name: windows-e2e (${{ matrix.shape }})
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shape: [v1, native]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Build the CARD installer (same csc command line as build.sh card)
+        shell: bash
+        run: |
+          cd deploy/jichuan/oneclick-installer
+          ./build.sh card
+      - name: End-to-end
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          ./scripts/win/e2e.ps1 -Shape ${{ matrix.shape }} 2>&1 | Tee-Object -FilePath out/e2e.log
+          exit $LASTEXITCODE
+        env:
+          NODE_NO_WARNINGS: '1'
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-e2e-${{ matrix.shape }}
+          path: out
+          if-no-files-found: warn

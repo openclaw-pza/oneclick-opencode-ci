@@ -1,0 +1,37 @@
+name: mac-e2e
+# Runs the real mac.sh (system bash 3.2) against a mock server and lets it install the REAL OpenCode v2.4.4 dmg
+# on a disposable GitHub-hosted macOS runner, then asserts the results.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  e2e:
+    name: mac-e2e (${{ matrix.os }}, ${{ matrix.shape }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+        shape: [v1, native]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: End-to-end
+        shell: bash
+        run: |
+          mkdir -p out
+          set -o pipefail
+          bash scripts/mac/e2e.sh ${{ matrix.shape }} 2>&1 | tee out/e2e.log
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-e2e-${{ matrix.os }}-${{ matrix.shape }}
+          path: out
+          if-no-files-found: warn

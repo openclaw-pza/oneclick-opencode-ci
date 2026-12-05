@@ -1,0 +1,30 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "disabled_providers": [
+    "opencode"
+  ],
+  "model": "jichuan/kimi-k2.7-code",
+  "providers": {
+    "jichuan": {
+      "compatibility": {
+        "maxTokensField": "max_tokens",
+        "reasoningField": "reasoning_content",
+        "requireFinishReason": true,
+        "streamUsage": true
+      },
+      "models": {
+        "kimi-k2.7-code": {
+          "name": "kimi-k2.7-code"
+        }
+      },
+      "name": "济川AI",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "apiKey": "sk-REPLACE-ME",
+        "baseURL": "https://cn.jichuanai.com/v1"
+      }
+    }
+  },
+  "share": "disabled",
+  "small_model": "jichuan/kimi-k2.7-code"
+}
