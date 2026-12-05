@@ -18,10 +18,12 @@ function Start-NodeServer([string]$script, [string[]]$argList, [string]$portFile
 function Stop-Pid($id) { if ($id) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue } }
 
 function Get-ProcsUnder([string]$dir) {
+  if (-not $dir -or $dir.Length -lt 8) { return }   # an empty prefix would match EVERY process
   Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
     Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($dir, [StringComparison]::OrdinalIgnoreCase) }
 }
 function Stop-ProcsUnder([string]$dir) {
+  if (-not $dir -or $dir.Length -lt 8) { Write-Output '  Stop-ProcsUnder: refusing an empty/short folder'; return }
   foreach ($p in (Get-ProcsUnder $dir)) { Write-Output ("  stopping pid {0} {1}" -f $p.ProcessId, $p.ExecutablePath); Stop-Pid $p.ProcessId }
 }
 
@@ -58,6 +60,23 @@ function Get-UninstallRows {
       }
     }
   }
+}
+
+function Dir-Of([string]$v) {
+  if (-not $v) { return $null }
+  $v = $v.Trim()
+  if ($v.StartsWith('"')) { $p = $v.Substring(1, $v.IndexOf('"', 1) - 1) } else { $p = $v -replace ',\s*-?\d+$', '' }
+  Split-Path $p.Trim().Trim('"') -Parent
+}
+
+# OpenCode 2.4.4 leaves InstallLocation empty, so the folder comes from DisplayIcon / UninstallString (M5 finding).
+function Get-OcDir {
+  $r = @(Get-UninstallRows | Where-Object { $_.Root -like 'HKCU:*' }) | Select-Object -First 1
+  if (-not $r) { return $null }
+  foreach ($c in @($r.InstallLocation, (Dir-Of $r.DisplayIcon), (Dir-Of $r.UninstallString))) {
+    if ($c) { $d = ([string]$c).Trim().Trim('"').TrimEnd('\'); if ($d -and (Test-Path (Join-Path $d 'OpenCode.exe'))) { return $d } }
+  }
+  return $null
 }
 
 function Get-OpenCodeShortcuts {

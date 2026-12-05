@@ -754,9 +754,40 @@ namespace JichuanInstaller
         }
 
         // ---------------------------------------------------------------- step 4: silent install
-        // The per-user uninstall entry the NSIS installer writes. Test mode reads a stand-in file instead of HKCU.
+        // The per-user uninstall entry the NSIS installer writes. Test mode reads a stand-in file instead of HKCU
+        // (line format: DisplayName|InstallLocation|DisplayIcon|UninstallString; the last two are optional).
+        // Real OpenCode v2.4.4 leaves InstallLocation EMPTY and installs into %LOCALAPPDATA%\Programs\ai.opencode.desktop
+        // (M5 cloud run), so the folder is also taken from DisplayIcon ("<dir>\OpenCode.exe,0") and UninstallString.
+        static string DirFromRegistryCommand(string v)
+        {
+            if (string.IsNullOrEmpty(v)) return null;
+            v = v.Trim();
+            string path;
+            if (v.StartsWith("\""))
+            {
+                int q = v.IndexOf('"', 1);
+                if (q < 0) return null;
+                path = v.Substring(1, q - 1);
+            }
+            else path = Regex.Replace(v, @",\s*-?\d+$", "");
+            try { return Path.GetDirectoryName(path.Trim().Trim('"')); }
+            catch (ArgumentException) { return null; }
+        }
+
+        static string ExistingOpenCodeDir(params string[] candidates)
+        {
+            foreach (var c in candidates)
+            {
+                if (string.IsNullOrEmpty(c)) continue;
+                string d = c.Trim().Trim('"').TrimEnd('\\');
+                if (d.Length > 0 && File.Exists(Path.Combine(d, "OpenCode.exe"))) return d;
+            }
+            return null;
+        }
+
         string FindInstallLocation()
         {
+            string found = null;
             if (env.Test)
             {
                 string f = Path.Combine(env.Home, "test-hkcu-uninstall.txt");
@@ -764,8 +795,9 @@ namespace JichuanInstaller
                     foreach (var line in File.ReadAllLines(f, Encoding.UTF8))
                     {
                         var parts = line.Split('|');
-                        if (parts.Length >= 2 && parts[0].StartsWith("OpenCode", StringComparison.OrdinalIgnoreCase)
-                            && File.Exists(Path.Combine(parts[1].Trim(), "OpenCode.exe"))) return parts[1].Trim();
+                        if (parts.Length < 2 || !parts[0].StartsWith("OpenCode", StringComparison.OrdinalIgnoreCase)) continue;
+                        found = ExistingOpenCodeDir(parts[1], parts.Length > 2 ? DirFromRegistryCommand(parts[2]) : null, parts.Length > 3 ? DirFromRegistryCommand(parts[3]) : null);
+                        if (found != null) return found;
                     }
             }
             else
@@ -779,24 +811,25 @@ namespace JichuanInstaller
                                 using (var app = k.OpenSubKey(name))
                                 {
                                     string dn = app == null ? null : app.GetValue("DisplayName") as string;
-                                    string loc = app == null ? null : app.GetValue("InstallLocation") as string;
-                                    if (dn == null || loc == null || !dn.StartsWith("OpenCode", StringComparison.OrdinalIgnoreCase)) continue;
-                                    loc = loc.Trim().Trim('"').TrimEnd('\\');
-                                    if (File.Exists(Path.Combine(loc, "OpenCode.exe"))) return loc;
+                                    if (dn == null || !dn.StartsWith("OpenCode", StringComparison.OrdinalIgnoreCase)) continue;
+                                    found = ExistingOpenCodeDir(app.GetValue("InstallLocation") as string,
+                                        DirFromRegistryCommand(app.GetValue("DisplayIcon") as string),
+                                        DirFromRegistryCommand(app.GetValue("UninstallString") as string));
+                                    if (found != null) return found;
                                 }
                     }
                 }
                 catch (Exception ex) { Log.Write("uninstall key read failed: " + ex.Message); }
             }
-            string def = Path.Combine(env.LocalAppData, "Programs", "OpenCode");
-            if (File.Exists(Path.Combine(def, "OpenCode.exe"))) { Log.Write("install location from default path"); return def; }
-            return null;
+            found = ExistingOpenCodeDir(Path.Combine(env.LocalAppData, "Programs", "ai.opencode.desktop"), Path.Combine(env.LocalAppData, "Programs", "OpenCode"));
+            if (found != null) Log.Write("install location from default path");
+            return found;
         }
 
         // Closes OpenCode processes started from the previous install folder, by PID, never by name sweep.
         void CloseRunningOpenCode(string location)
         {
-            string root = location ?? Path.Combine(env.LocalAppData, "Programs", "OpenCode");
+            string root = location ?? Path.Combine(env.LocalAppData, "Programs", "ai.opencode.desktop");
             if (env.Test) root = env.Home;
             foreach (var p in Process.GetProcessesByName("OpenCode"))
             {

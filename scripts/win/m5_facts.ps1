@@ -64,8 +64,10 @@ function Try-Lowpriv-Install {
     Fact 'lowpriv_install_finished' $done
     Fact 'lowpriv_install_exit' $(if ($done) { $p.ExitCode } else { 'timeout' })
     Fact 'lowpriv_install_seconds' ([int]$sw.Elapsed.TotalSeconds)
-    $dir = "C:\Users\$u\AppData\Local\Programs\OpenCode"
-    Assert 'standard user: OpenCode.exe installed in the user profile without admin' (Test-Path "$dir\OpenCode.exe") $dir
+    $cand = @(Get-ChildItem "C:\Users\$u\AppData\Local\Programs" -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path (Join-Path $_.FullName 'OpenCode.exe') })
+    $dir = if ($cand.Count) { $cand[0].FullName } else { "C:\Users\$u\AppData\Local\Programs\none" }
+    Fact 'lowpriv_folder' $dir
+    Assert 'standard user: OpenCode.exe installed in the user profile without admin' ($cand.Count -ge 1) $dir
     Assert 'standard user: nothing installed under Program Files' (-not (Test-Path "$env:ProgramFiles\OpenCode")) ''
     reg load 'HKU\ocstd' "C:\Users\$u\NTUSER.DAT" 2>&1 | Out-Null
     $k = Get-ChildItem 'Registry::HKEY_USERS\ocstd\Software\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue | Where-Object { (Get-ItemProperty $_.PSPath).DisplayName -like 'OpenCode*' }
@@ -117,15 +119,19 @@ $rows | Format-List | Out-String | Write-Output
 $hk = @($rows | Where-Object { $_.Root -like 'HKCU:*' })
 Assert 'HKCU uninstall entry exists' ($hk.Count -eq 1) "count=$($hk.Count)"
 Assert 'no HKLM uninstall entry (per-user install)' (@($rows | Where-Object { $_.Root -like 'HKLM:*' }).Count -eq 0) ''
-$loc = if ($hk.Count) { ([string]$hk[0].InstallLocation).Trim().Trim('"').TrimEnd('\') } else { '' }
-Fact 'HKCU_InstallLocation' $loc
+Fact 'HKCU_InstallLocation_raw' ([string]$hk[0].InstallLocation)
+if (-not [string]$hk[0].InstallLocation) { Write-Output 'FINDING  HKCU InstallLocation is EMPTY in OpenCode 2.4.4 (DESIGN assumed it is set); the folder is read from DisplayIcon/UninstallString' }
+$loc = Get-OcDir
+Fact 'install_folder_from_registry' $loc
 Fact 'HKCU_DisplayIcon' $hk[0].DisplayIcon
 Fact 'HKCU_UninstallString' $hk[0].UninstallString
-$ocExe = Join-Path $loc 'OpenCode.exe'
-Assert 'InstallLocation holds OpenCode.exe' (Test-Path $ocExe) $ocExe
+$ocExe = if ($loc) { Join-Path $loc 'OpenCode.exe' } else { 'C:\no-such\OpenCode.exe' }
+Assert 'registry-derived folder holds OpenCode.exe' ($loc -and (Test-Path $ocExe)) "loc=$loc"
 $icon = ([string]$hk[0].DisplayIcon).Trim('"') -replace ',\d+$', ''
 Fact 'DisplayIcon_exe_equals_OpenCode_exe' ($icon -ieq $ocExe)
-Assert 'default folder is LOCALAPPDATA\Programs\OpenCode' ($loc -ieq "$env:LOCALAPPDATA\Programs\OpenCode") $loc
+Fact 'folder_name_under_Programs' (Split-Path $loc -Leaf)
+Assert 'folder is per-user under LOCALAPPDATA\Programs' ($loc -and $loc -like "$env:LOCALAPPDATA\Programs\*") $loc
+if ($loc -and (Split-Path $loc -Leaf) -ne 'OpenCode') { Write-Output "FINDING  default install folder is Programs\$(Split-Path $loc -Leaf), not Programs\OpenCode as DESIGN/installer defaults assumed" }
 $running = @(Get-ProcsUnder $loc)
 Fact 'autostarted_after_silent_install(30s)' ($running.Count -gt 0)
 $running | Select-Object ProcessId, Name | Format-Table | Out-String | Write-Output
@@ -193,6 +199,9 @@ foreach ($name in $expect.Keys) {
   Assert "sample ${tag}: debug config loads (exit 0)" ($c.ExitCode -eq 0) "exit=$($c.ExitCode)"
   Assert "sample ${tag}: models lists jichuan/ entries" ($m2.Out -match '(?m)^jichuan/') ''
   Assert "sample ${tag}: no opencode/ (Zen) entry listed" (-not ($m2.Out -match '(?m)^opencode/')) ''
+  $flat = $c.Out -replace '\s', ''
+  Assert "sample ${tag}: effective config denies provider opencode" ($flat -match '"action":"provider.use","resource":"opencode","effect":"deny"') ''
+  Fact "sample_${tag}_default_model" ([regex]::Match($flat, '"model":\{"providerID":"[^"]*","model":"[^"]*"\}').Value)
   if ($expect[$name]) { Assert "sample ${tag}: expected default model listed" ($m2.Out -match [regex]::Escape($expect[$name])) '' }
 }
 

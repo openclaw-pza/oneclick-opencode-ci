@@ -32,6 +32,7 @@ start_node() {
 pids_under() { pgrep -f "$1" 2>/dev/null || true; }
 stop_under() {
   local p
+  if [ -z "$1" ] || [ "${#1}" -lt 8 ]; then echo "  stop_under: refusing an empty/short pattern"; return; fi
   for p in $(pids_under "$1"); do
     [ "$p" = "$$" ] && continue
     echo "  stopping pid $p: $(ps -o command= -p "$p" 2>/dev/null | cut -c1-160)"

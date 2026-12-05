@@ -58,11 +58,15 @@ $rows | Format-List | Out-String | Write-Output
 $hkcu = @($rows | Where-Object { $_.Root -like 'HKCU:*' })
 Assert 'one HKCU uninstall entry' ($hkcu.Count -eq 1) "count=$($hkcu.Count)"
 Assert 'no HKLM uninstall entry' (@($rows | Where-Object { $_.Root -like 'HKLM:*' }).Count -eq 0) ''
-$loc = if ($hkcu.Count -ge 1) { ([string]$hkcu[0].InstallLocation).Trim().Trim('"').TrimEnd('\') } else { '' }
-Fact 'HKCU_InstallLocation' $loc
-$ocExe = Join-Path $loc 'OpenCode.exe'
-Assert 'InstallLocation holds OpenCode.exe' (Test-Path $ocExe) $ocExe
-Assert 'installer found the same folder as HKCU' ($dirFromInstaller -ieq $loc) "installer=$dirFromInstaller hkcu=$loc"
+Fact 'HKCU_InstallLocation_raw' ([string]$hkcu[0].InstallLocation)
+Fact 'HKCU_DisplayIcon' ([string]$hkcu[0].DisplayIcon)
+Fact 'HKCU_UninstallString' ([string]$hkcu[0].UninstallString)
+if (-not [string]$hkcu[0].InstallLocation) { Write-Output 'FINDING  HKCU InstallLocation is EMPTY in OpenCode 2.4.4 (DESIGN assumed it is set); the folder is read from DisplayIcon/UninstallString' }
+$loc = Get-OcDir
+Fact 'install_folder_from_registry' $loc
+$ocExe = if ($loc) { Join-Path $loc 'OpenCode.exe' } else { 'C:\no-such\OpenCode.exe' }
+Assert 'registry-derived folder holds OpenCode.exe' ($loc -and (Test-Path $ocExe)) "loc=$loc"
+Assert 'installer found the same folder as the registry says' ($dirFromInstaller -ieq $loc) "installer=$dirFromInstaller hkcu=$loc"
 Assert 'folder is under LOCALAPPDATA\Programs (per user)' ($loc -like "$env:LOCALAPPDATA\Programs\*") $loc
 Assert 'DisplayVersion is 2.4.4' ($hkcu.Count -ge 1 -and $hkcu[0].DisplayVersion -eq '2.4.4') ($hkcu | Out-String)
 Assert 'resources\app-update.yml removed' (-not (Test-Path (Join-Path $loc 'resources\app-update.yml'))) ''
@@ -121,7 +125,7 @@ $cfgHash1 = Sha256 $cfgPath
 $r2 = Run-Installer 'run2'
 Assert 'run2: exit 0' ($r2.ExitCode -eq 0) "exit=$($r2.ExitCode)"
 Assert 'run2: RESULT all steps ok' ($r2.Out -match 'RESULT claim=True .*env=True config=True rg=True install=True') ''
-Assert 'run2: still one HKCU entry, same folder' ((@(Get-UninstallRows | Where-Object { $_.Root -like 'HKCU:*' }).Count -eq 1) -and (([string](Get-UninstallRows | Where-Object { $_.Root -like 'HKCU:*' } | Select-Object -First 1).InstallLocation).Trim().Trim('"').TrimEnd('\') -ieq $loc)) ''
+Assert 'run2: still one HKCU entry, same folder' ((@(Get-UninstallRows | Where-Object { $_.Root -like 'HKCU:*' }).Count -eq 1) -and ((Get-OcDir) -ieq $loc)) ''
 Assert 'run2: app-update.yml removed again' (-not (Test-Path (Join-Path $loc 'resources\app-update.yml'))) ''
 Assert 'run2: opencode.json unchanged' ((Sha256 $cfgPath) -eq $cfgHash1) ''
 Assert 'run2: one account file only' (@(Get-ChildItem ([Environment]::GetFolderPath('Desktop')) -Filter '*.txt' | Where-Object { $_.Length -gt 0 -and $_.Name -like ($accountName.Substring(0, 8) + '*') }).Count -eq 1) ((Get-ChildItem ([Environment]::GetFolderPath('Desktop')) -Name) -join ',')
@@ -137,7 +141,9 @@ $c1 = Invoke-Capture $cli 'debug config --standalone' "$out\cli-debug-config" 12
 Write-Output $c1.Out; if ($c1.Err) { Write-Output "STDERR: $($c1.Err)" }
 Assert 'debug config ran' ($c1.ExitCode -eq 0) "exit=$($c1.ExitCode)"
 Assert 'debug config shows the jichuan provider' ($c1.Out -match 'jichuan') ''
-Assert 'debug config shows disabled opencode provider' ($c1.Out -match 'disabled_providers') ''
+$flat = $c1.Out -replace '\s', ''
+Assert 'effective config: provider opencode (Zen) is denied (disabled_providers took effect)' ($flat -match '"action":"provider.use","resource":"opencode","effect":"deny"') ''
+Assert "effective config: default model is jichuan/$expectModel" ($flat -match ('"model":\{"providerID":"jichuan","model":"' + [regex]::Escape($expectModel) + '"\}')) ''
 $c2 = Invoke-Capture $cli 'models --standalone' "$out\cli-models" 120
 Write-Output $c2.Out; if ($c2.Err) { Write-Output "STDERR: $($c2.Err)" }
 Assert 'models lists the jichuan model' ($c2.Out -match "jichuan/$([regex]::Escape($expectModel))") ''

@@ -108,7 +108,8 @@ run_cli 120 "$OUT/cli-debug-config" "$HOME" -- debug config --standalone
 head -80 "$OUT/cli-debug-config.out.txt"; head -20 "$OUT/cli-debug-config.err.txt"
 [ "$RC" -eq 0 ]; assert "debug config ran" $? "rc=$RC"
 grep -q 'jichuan' "$OUT/cli-debug-config.out.txt"; assert "debug config shows the jichuan provider" $? ""
-grep -q 'disabled_providers' "$OUT/cli-debug-config.out.txt"; assert "debug config shows disabled_providers" $? ""
+tr -d ' \n' <"$OUT/cli-debug-config.out.txt" | grep -q '"action":"provider.use","resource":"opencode","effect":"deny"'; assert "effective config: provider opencode (Zen) is denied (disabled_providers took effect)" $? ""
+tr -d ' \n' <"$OUT/cli-debug-config.out.txt" | grep -q "\"model\":{\"providerID\":\"jichuan\",\"model\":\"$MODEL\"}"; assert "effective config: default model is jichuan/$MODEL" $? ""
 run_cli 120 "$OUT/cli-models" "$HOME" -- models --standalone
 cat "$OUT/cli-models.out.txt" | head -40; head -10 "$OUT/cli-models.err.txt"
 grep -q "^jichuan/$MODEL" "$OUT/cli-models.out.txt"; assert "models lists the configured default" $? ""

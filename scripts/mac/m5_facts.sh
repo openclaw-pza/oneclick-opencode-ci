@@ -100,6 +100,8 @@ for S in A_v1_openai_glm54.json B_native_openai_kimi57.json C_v1_openai_deepseek
   [ "$RC1" -eq 0 ]; assert "sample $T: debug config loads (exit 0)" $? "rc=$RC1"
   grep -q '^jichuan/' "$OUT/config-load/$T-models.out.txt"; assert "sample $T: models lists jichuan/ entries" $? ""
   ! grep -q '^opencode/' "$OUT/config-load/$T-models.out.txt"; assert "sample $T: no opencode/ (Zen) entry listed" $? ""
+  tr -d ' \n' <"$OUT/config-load/$T-debug-config.out.txt" | grep -q '"action":"provider.use","resource":"opencode","effect":"deny"'; assert "sample $T: effective config denies provider opencode" $? ""
+  fact "sample_${T}_default_model" "$(tr -d ' \n' <"$OUT/config-load/$T-debug-config.out.txt" | grep -o '"model":{"providerID":"[^"]*","model":"[^"]*"}' | head -1)"
 done
 grep -q '^jichuan/glm-5.3' "$OUT/config-load/A-models.out.txt"; assert "sample A: default model glm-5.3 listed" $? ""
 grep -q '^jichuan/kimi-k2.7-code' "$OUT/config-load/B-models.out.txt"; assert "sample B: default model kimi-k2.7-code listed" $? ""
