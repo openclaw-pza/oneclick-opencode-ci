@@ -3,6 +3,8 @@ name: m5-facts
 # Nothing of ours is installed here; a fake OpenAI-compatible server captures the requests OpenCode sends.
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
 permissions:
   contents: read
 jobs:

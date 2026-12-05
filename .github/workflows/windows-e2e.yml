@@ -3,6 +3,8 @@ name: windows-e2e
 # (silent /S install) on a disposable GitHub-hosted runner, then asserts the results.
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
 permissions:
   contents: read
 jobs:

@@ -47,7 +47,7 @@ function Search-Logs([string]$pattern) {
 
 function Try-Lowpriv-Install {
   Section 'M5-1b: install as a standard (non-admin) user'
-  $u = 'ocstd'; $pw = 'Ocstd-' + [Guid]::NewGuid().ToString('N').Substring(0, 12) + '!aA1'
+  $u = 'ocstd'; $pw = 'Zq9#' + [Guid]::NewGuid().ToString('N').Substring(0, 14) + 'xK!'
   try {
     $sec = ConvertTo-SecureString $pw -AsPlainText -Force
     New-LocalUser -Name $u -Password $sec -PasswordNeverExpires -ErrorAction Stop | Out-Null
@@ -174,6 +174,7 @@ Write-Output '--- log lines mentioning updater, app-update.yml REMOVED ---'
 $lines = @(Search-Logs 'updater|app-update|auto.?update')
 $lines | Select-Object -First 30
 Assert 'log says "auto updater disabled" after removing app-update.yml' (@($lines | Where-Object { $_ -match 'auto updater disabled' }).Count -ge 1) 'see log lines above'
+Fact 'protocol_handler_opencode_after_first_launch' ((Get-ItemProperty 'HKCU:\Software\Classes\opencode\shell\open\command' -ErrorAction SilentlyContinue).'(default)')
 Fact 'processes_while_app_runs' ((Get-ProcsUnder $loc | ForEach-Object { $_.Name }) -join ',')
 Stop-ProcsUnder $loc
 
