@@ -18,16 +18,24 @@ fact system_bash "$(/bin/bash --version | head -1)"
 fact rg_on_runner_path "$(command -v rg || echo none)"
 test ! -e "$APP"; assert "no OpenCode.app before the run" $? ""
 
+section "bash 3.2: a multibyte character right after a variable name under set -u"
+for L in C en_US.UTF-8 zh_CN.UTF-8; do
+  R="$(LC_ALL=$L /bin/bash -c 'set -u; X=1; echo "$X，ok"' 2>&1)"; fact "locale_$L" "rc=$? $R"
+done
+! LC_ALL=C grep -nE '\$[A-Za-z_][A-Za-z0-9_]*[^A-Za-z0-9_ -~]' "$WS/frontend/public/i/mac.sh"; assert "mac.sh has no unbraced \$VAR directly followed by a non-ASCII character" $? "see lines above"
+
 start_node "$WS/mock/oneclick_mock.js" "$OUT/mock.port" --log "$OUT/mock-requests.jsonl" --shape "$SHAPE"
 MOCK_PID=$NODE_PID
 BASE="http://127.0.0.1:$NODE_PORT"
 fact mock "$BASE"
 export JC_TEST_HOME="$HOME" JC_TEST_API="$BASE" JC_TEST_MIRRORS="$BASE"
 
-run_macsh() { # run_macsh TAG
-  section "mac.sh run $1"
+run_macsh() { # run_macsh TAG [LC_ALL]
+  section "mac.sh run $1 (LC_ALL=${2:-unset})"
+  if [ -n "${2:-}" ]; then export LC_ALL="$2"; fi
   /bin/bash "$WS/frontend/public/i/mac.sh" 7K3MPQ2Z9XWV4RTY8BNC >"$OUT/macsh-$1.txt" 2>&1
   MRC=$?
+  unset LC_ALL
   cat "$OUT/macsh-$1.txt"
   fact "macsh_$1_exit" "$MRC"
 }
@@ -84,7 +92,7 @@ ps -axo pid,command | grep "$APP" | grep -v grep | cut -c1-200
 
 # ---------------------------------------------------------------- run 2 with the app still running (idempotence)
 H1="$(sha256_file "$HOME/.config/opencode/opencode.json")"
-run_macsh run2
+run_macsh run2 zh_CN.UTF-8
 assert "run2: mac.sh exit 0" "$MRC" "exit=$MRC"
 grep -q '已经装好了' "$OUT/macsh-run2.txt"; assert "run2: says OpenCode is already installed (no re-download)" $? ""
 [ "$(sha256_file "$HOME/.config/opencode/opencode.json")" = "$H1" ]; assert "run2: opencode.json unchanged" $? ""

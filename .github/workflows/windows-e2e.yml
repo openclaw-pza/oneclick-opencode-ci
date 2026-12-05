@@ -3,8 +3,6 @@ name: windows-e2e
 # (silent /S install) on a disposable GitHub-hosted runner, then asserts the results.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
 permissions:
   contents: read
 jobs:
@@ -27,6 +25,7 @@ jobs:
           cd deploy/jichuan/oneclick-installer
           ./build.sh card
       - name: End-to-end
+        timeout-minutes: 40
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force out | Out-Null

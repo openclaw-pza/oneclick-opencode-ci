@@ -1,0 +1,16 @@
+name: win-probe
+# Short diagnostic of how the official silent installer behaves on a disposable runner.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Probe /S install
+        shell: pwsh
+        timeout-minutes: 12
+        run: ./scripts/win/probe_install.ps1 2>&1

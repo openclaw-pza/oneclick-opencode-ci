@@ -3,8 +3,6 @@ name: mac-e2e
 # on a disposable GitHub-hosted macOS runner, then asserts the results.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
 permissions:
   contents: read
 jobs:
@@ -23,6 +21,7 @@ jobs:
         with:
           node-version: '20'
       - name: End-to-end
+        timeout-minutes: 40
         shell: bash
         run: |
           mkdir -p out

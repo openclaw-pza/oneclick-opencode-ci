@@ -92,6 +92,8 @@ report() {
 
 cleanup() {
   local rc=$?
+  # bash 3.2 reports a "set -u" abort to this trap with status 0; anything that did not reach the end counts as a failure
+  if [ "$rc" -eq 0 ] && [ -z "${JC_DONE:-}" ]; then rc=1; fi
   trap - EXIT INT TERM HUP
   set +e
   if [ -n "${JC_MOUNTED:-}" ]; then
@@ -270,7 +272,7 @@ detect_env() {
     '' | *[!0-9]*) warn "没读到系统版本，继续安装" ;;
     *)
       if [ "$major" -lt "$JC_MIN_MACOS" ]; then
-        fail "你的系统版本是 macOS $ver，OpenCode 需要 macOS $JC_MIN_MACOS 或更新的系统。"
+        fail "你的系统版本是 macOS ${ver}，OpenCode 需要 macOS $JC_MIN_MACOS 或更新的系统。"
       fi
       ;;
   esac
@@ -308,7 +310,7 @@ detect_env() {
       fi
       ;;
   esac
-  ok "macOS ${ver:-?}，芯片 $JC_ARCH，空间够用"
+  ok "macOS ${ver:-?}，芯片 ${JC_ARCH}，空间够用"
 }
 
 # ---------------------------------------------------------------- 第 2 步：领取
@@ -405,7 +407,7 @@ write_config() {
   local dir="$HOME/.config/opencode"
   local json="$dir/opencode.json" jsonc="$dir/opencode.jsonc"
   local target="$json" existing="-" st merged="$JC_WORK/merged.json" mdir="$JC_WORK/merge"
-  mkdir -p "$dir" "$mdir" || fail "没法创建配置目录（$dir），请联系客服。"
+  mkdir -p "$dir" "$mdir" || fail "没法创建配置目录（${dir}），请联系客服。"
 
   # 带注释的 opencode.jsonc 会盖过 .json。能当普通 JSON 读就直接合并进去；不行就备份后挪开。
   if [ -f "$jsonc" ]; then
@@ -441,7 +443,7 @@ write_config() {
 
   if [ -f "$target" ] && cmp -s "$merged" "$target"; then
     chmod 600 "$target" 2>/dev/null || true
-    ok "配置文件已经是正确的（$target）"
+    ok "配置文件已经是正确的（${target}）"
     return 0
   fi
   if [ -f "$target" ]; then
@@ -451,9 +453,9 @@ write_config() {
   (
     umask 077
     cp "$merged" "$target.jc-tmp"
-  ) || fail "写配置文件失败（$target），请联系客服。"
+  ) || fail "写配置文件失败（${target}），请联系客服。"
   chmod 600 "$target.jc-tmp"
-  mv "$target.jc-tmp" "$target" || fail "写配置文件失败（$target），请联系客服。"
+  mv "$target.jc-tmp" "$target" || fail "写配置文件失败（${target}），请联系客服。"
   prune_backups "$target"
   ok "配置已写入 $target"
 }
@@ -541,23 +543,23 @@ place_ripgrep() {
     ver_out="$("$target" --version 2>/dev/null || true)"
     case "$ver_out" in
       *"ripgrep 15."*)
-        ok "搜索工具已经就位（$target）"
+        ok "搜索工具已经就位（${target}）"
         return 0
         ;;
     esac
   fi
   if ! fetch_verified rg "$JC_RG_ASSET" "$JC_RG_SHA" "$arc"; then
-    fail "搜索工具（ripgrep）$JC_DL_REASON。请检查网络后重新运行。"
+    fail "搜索工具（ripgrep）${JC_DL_REASON}。请检查网络后重新运行。"
   fi
-  mkdir -p "$JC_WORK/rg" "$bindir" || fail "没法创建目录 $bindir，请联系客服。"
+  mkdir -p "$JC_WORK/rg" "$bindir" || fail "没法创建目录 ${bindir}，请联系客服。"
   tar -xzf "$arc" -C "$JC_WORK/rg" || fail "搜索工具解压失败，请重新运行。"
   extracted="$JC_WORK/rg/${JC_RG_ASSET%.tar.gz}/rg"
   [ -f "$extracted" ] || fail "搜索工具的安装包内容不对，请联系客服。"
-  cp "$extracted" "$target.jc-tmp" || fail "写入搜索工具失败（$target），请联系客服。"
+  cp "$extracted" "$target.jc-tmp" || fail "写入搜索工具失败（${target}），请联系客服。"
   chmod 755 "$target.jc-tmp"
   mv "$target.jc-tmp" "$target"
   rm -f "$arc"
-  ok "搜索工具已放到 $target（来源 $JC_DL_SOURCE）"
+  ok "搜索工具已放到 ${target}（来源 ${JC_DL_SOURCE}）"
 }
 
 # ---------------------------------------------------------------- 第 5 步：OpenCode 本体
@@ -568,7 +570,7 @@ pick_apps_dir() {
     JC_APPS_DIR="$sys_apps"
   else
     JC_APPS_DIR="$HOME/Applications"
-    mkdir -p "$JC_APPS_DIR" || fail "没法创建 $JC_APPS_DIR，请联系客服。"
+    mkdir -p "$JC_APPS_DIR" || fail "没法创建 ${JC_APPS_DIR}，请联系客服。"
     warn "「应用程序」文件夹没有写入权限，改装到 $JC_APPS_DIR"
   fi
   JC_APP_DEST="$JC_APPS_DIR/OpenCode.app"
@@ -601,16 +603,16 @@ install_app() {
   pick_apps_dir
   installed="$(app_version "$JC_APP_DEST")"
   if [ -n "$installed" ] && [ -f "$JC_APP_DEST/Contents/Info.plist" ] && ver_ge "$installed" "$JC_OC_VERSION"; then
-    ok "OpenCode $installed 已经装好了，不用重新下载（$JC_APP_DEST）"
+    ok "OpenCode $installed 已经装好了，不用重新下载（${JC_APP_DEST}）"
     JC_DL_SOURCE="installed"
     return 0
   fi
 
   say "    下载约 $JC_OC_SIZE_MB MB，国内网络可能需要几分钟到十几分钟，请保持联网。"
   if ! fetch_verified oc "$JC_OC_ASSET" "$JC_OC_SHA" "$dmg"; then
-    fail "OpenCode 安装包$JC_DL_REASON。请检查网络后重新运行；已下载的部分会接着用。"
+    fail "OpenCode 安装包${JC_DL_REASON}。请检查网络后重新运行；已下载的部分会接着用。"
   fi
-  ok "下载完成（来源 $JC_DL_SOURCE）"
+  ok "下载完成（来源 ${JC_DL_SOURCE}）"
   report "download" true "$JC_DL_SOURCE" "$JC_DL_BYTES" "$JC_DL_MS" ""
 
   JC_STAGE="install"
@@ -623,7 +625,7 @@ install_app() {
 
   if [ -e "$JC_APP_DEST" ]; then
     backup_name="$JC_APPS_DIR/.OpenCode.app.jc-old-$(date +%Y%m%d%H%M%S)"
-    mv "$JC_APP_DEST" "$backup_name" || fail "没法替换旧版 OpenCode（$JC_APP_DEST），请先把它拖进废纸篓再重新运行。"
+    mv "$JC_APP_DEST" "$backup_name" || fail "没法替换旧版 OpenCode（${JC_APP_DEST}），请先把它拖进废纸篓再重新运行。"
     JC_APP_BACKUP="$backup_name"
   fi
   ditto "$mnt/OpenCode.app" "$JC_APP_DEST" || fail "拷贝 OpenCode 失败（可能是空间不够或没有权限）。"
@@ -813,6 +815,7 @@ main() {
 
   step 8 "完成"
   JC_STAGE="done"
+  JC_DONE=1
   report "done" true "" 0 0 ""
   say ""
   say "装好了。OpenCode 已经打开，在输入框里直接说要做什么就行。"
