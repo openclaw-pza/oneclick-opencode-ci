@@ -58,14 +58,22 @@ function Try-Lowpriv-Install {
     icacls 'C:\ocstd' /grant 'Everyone:(OI)(CI)M' | Out-Null
     $cred = New-Object Management.Automation.PSCredential(".\$u", $sec)
     $sw = [Diagnostics.Stopwatch]::StartNew()
-    $p = Start-Process 'C:\ocstd\setup.exe' -ArgumentList '/S' -Credential $cred -LoadUserProfile -WorkingDirectory 'C:\ocstd' -PassThru -ErrorAction Stop
+    $p = Start-Process 'C:\ocstd\setup.exe' -ArgumentList '/S' -Credential $cred -LoadUserProfile -UseNewEnvironment -WorkingDirectory 'C:\ocstd' -PassThru -ErrorAction Stop
     $null = $p.Handle
     $done = $p.WaitForExit(600000)
     Fact 'lowpriv_install_finished' $done
     Fact 'lowpriv_install_exit' $(if ($done) { $p.ExitCode } else { 'timeout' })
     Fact 'lowpriv_install_seconds' ([int]$sw.Elapsed.TotalSeconds)
+    Start-Sleep -Seconds 15
+    Write-Output '--- where did the standard-user install put files? ---'
+    Fact 'C:\Users' ((Get-ChildItem 'C:\Users' -Directory -Force | ForEach-Object { $_.Name }) -join ', ')
+    Get-ChildItem 'C:\Users' -Recurse -Depth 6 -Filter 'OpenCode.exe' -Force -ErrorAction SilentlyContinue | ForEach-Object { Write-Output "  found: $($_.FullName)" }
+    Get-ChildItem 'C:\Users\ocstd\AppData\Local' -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object { Write-Output "  ocstd LocalAppData: $($_.Name)" }
+    Get-ChildItem "$env:ProgramData" -Directory -Filter '*opencode*' -ErrorAction SilentlyContinue | ForEach-Object { Write-Output "  ProgramData: $($_.FullName)" }
+    Get-ChildItem "$env:ProgramFiles", "${env:ProgramFiles(x86)}" -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '*pencode*' } | ForEach-Object { Write-Output "  ProgramFiles: $($_.FullName)" }
     $cand = @(Get-ChildItem "C:\Users\$u\AppData\Local\Programs" -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path (Join-Path $_.FullName 'OpenCode.exe') })
     $dir = if ($cand.Count) { $cand[0].FullName } else { "C:\Users\$u\AppData\Local\Programs\none" }
+    if (-not $cand.Count) { $hit = Get-ChildItem "C:\Users\$u" -Recurse -Depth 6 -Filter 'OpenCode.exe' -Force -ErrorAction SilentlyContinue | Select-Object -First 1; if ($hit) { $dir = $hit.DirectoryName; $cand = @($hit) } }
     Fact 'lowpriv_folder' $dir
     Assert 'standard user: OpenCode.exe installed in the user profile without admin' ($cand.Count -ge 1) $dir
     Assert 'standard user: nothing installed under Program Files' (-not (Test-Path "$env:ProgramFiles\OpenCode")) ''
